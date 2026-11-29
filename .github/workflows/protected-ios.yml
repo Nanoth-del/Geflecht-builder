@@ -137,6 +137,48 @@ jobs:
           set -e
           [[ "$result" == 0 ]] || { echo "::error::Private release verification failed; details withheld."; exit 1; }
           echo "Private release published and verified."
+      - name: Preserve temporary private failure diagnostics
+        if: failure()
+        shell: bash
+        env:
+          SOURCE_REPOSITORY: ${{ secrets.PROTECTED_IOS_SOURCE_REPOSITORY }}
+          RELEASE_TOKEN: ${{ secrets.LEGENDS }}
+        run: |
+          set -euo pipefail
+          set +x
+          umask 077
+          [[ -n "$RELEASE_TOKEN" && -n "$SOURCE_REPOSITORY" ]] || { echo "Private failure diagnostics unavailable; details withheld."; exit 0; }
+          echo "::add-mask::$RELEASE_TOKEN"
+          echo "::add-mask::$SOURCE_REPOSITORY"
+          preserve_diagnostics() {
+            export GH_TOKEN="$RELEASE_TOKEN"
+            [[ -s "$RUNNER_TEMP/private-repo" && -s "$RUNNER_TEMP/private-revision" ]]
+            repo="$(cat "$RUNNER_TEMP/private-repo")"
+            revision="$(cat "$RUNNER_TEMP/private-revision")"
+            [[ "$repo" == "$SOURCE_REPOSITORY" ]]
+            echo "::add-mask::$repo"
+            echo "::add-mask::$revision"
+            [[ "$(gh api "repos/$repo" --jq '.private')" == true ]]
+            [[ "$(gh api "repos/$repo" --jq '.full_name')" == "$repo" ]]
+            files=()
+            for file in "$RUNNER_TEMP/private-build.log" "$RUNNER_TEMP/private-xcodebuild.log"; do
+              if [[ -s "$file" && -f "$file" && ! -L "$file" ]]; then files+=("$file"); fi
+            done
+            [[ "${#files[@]}" -gt 0 ]]
+            archive="$RUNNER_TEMP/private-diagnostics.zip"
+            /usr/bin/zip -q -j "$archive" "${files[@]}"
+            tag="private-ios-diagnostics-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
+            gh release create "$tag" "$archive" --repo "$repo" --target "$revision" --title "Temporary private build diagnostics" --notes "Temporary failure diagnostics. Delete after investigation." --prerelease --draft >"$RUNNER_TEMP/private-diagnostic-release.log" 2>&1
+          }
+          set +e
+          (set -e; preserve_diagnostics) >"$RUNNER_TEMP/private-diagnostic-step.log" 2>&1
+          result=$?
+          set -e
+          if [[ "$result" == 0 ]]; then
+            echo "Temporary diagnostics retained in a private draft release."
+          else
+            echo "Private failure diagnostics unavailable; details withheld."
+          fi
       - name: Remove private runner files
         if: always()
         shell: bash
