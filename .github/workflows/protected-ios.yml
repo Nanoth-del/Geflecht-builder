@@ -19,7 +19,7 @@ jobs:
         shell: bash
         env:
           SOURCE_REPOSITORY: ${{ secrets.PROTECTED_IOS_SOURCE_REPOSITORY }}
-          SOURCE_TOKEN: ${{ secrets.PROTECTED_IOS_TOKEN }}
+          SOURCE_TOKEN: ${{ secrets.LEGENDS }}
           GIT_TERMINAL_PROMPT: "0"
           GIT_CONFIG_NOSYSTEM: "1"
           GIT_CONFIG_GLOBAL: /dev/null
@@ -85,7 +85,7 @@ jobs:
       - name: Publish verified private release
         shell: bash
         env:
-          RELEASE_TOKEN: ${{ secrets.PROTECTED_IOS_TOKEN }}
+          RELEASE_TOKEN: ${{ secrets.LEGENDS }}
         run: |
           set -euo pipefail
           set +x
