@@ -160,15 +160,27 @@ jobs:
             echo "::add-mask::$revision"
             [[ "$(gh api "repos/$repo" --jq '.private')" == true ]]
             [[ "$(gh api "repos/$repo" --jq '.full_name')" == "$repo" ]]
-            files=()
-            for file in "$RUNNER_TEMP/private-build.log" "$RUNNER_TEMP/private-xcodebuild.log"; do
-              if [[ -s "$file" && -f "$file" && ! -L "$file" ]]; then files+=("$file"); fi
-            done
-            [[ "${#files[@]}" -gt 0 ]]
-            archive="$RUNNER_TEMP/private-diagnostics.zip"
-            /usr/bin/zip -q -j "$archive" "${files[@]}"
+            notes="$RUNNER_TEMP/private-diagnostics.md"
+            {
+              echo "Temporary private build diagnostics."
+              echo
+              if [[ -s "$RUNNER_TEMP/private-build.log" ]]; then
+                echo "### Build wrapper"
+                echo '~~~text'
+                cat "$RUNNER_TEMP/private-build.log"
+                echo '~~~'
+                echo
+              fi
+              if [[ -s "$RUNNER_TEMP/private-xcodebuild.log" ]]; then
+                echo "### Xcode diagnostics"
+                echo '~~~text'
+                grep -Ei 'error:|fatal error:|warning:|failed|not found|No such file' "$RUNNER_TEMP/private-xcodebuild.log" | tail -n 100 || tail -n 100 "$RUNNER_TEMP/private-xcodebuild.log"
+                echo '~~~'
+              fi
+            } >"$notes"
+            head -c 16000 "$notes" >"$RUNNER_TEMP/private-diagnostics-limited.md"
             tag="private-ios-diagnostics-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT"
-            gh release create "$tag" "$archive" --repo "$repo" --target "$revision" --title "Temporary private build diagnostics" --notes "Temporary failure diagnostics. Delete after investigation." --prerelease --draft >"$RUNNER_TEMP/private-diagnostic-release.log" 2>&1
+            gh release create "$tag" --repo "$repo" --target "$revision" --title "Temporary private build diagnostics" --notes-file "$RUNNER_TEMP/private-diagnostics-limited.md" --prerelease --draft >"$RUNNER_TEMP/private-diagnostic-release.log" 2>&1
           }
           set +e
           (set -e; preserve_diagnostics) >"$RUNNER_TEMP/private-diagnostic-step.log" 2>&1
