@@ -63,6 +63,7 @@ jobs:
           (set -e; prepare_source) >"$RUNNER_TEMP/private-source.log" 2>&1
           result=$?
           set -e
+          unset SOURCE_TOKEN
           exec 3>&-
           [[ "$result" == 0 ]] || { echo "::error::Protected source preparation failed; details withheld."; exit 1; }
           echo "Protected source prepared."
